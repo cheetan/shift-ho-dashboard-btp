@@ -8,8 +8,9 @@ from app.services.shift import (
     detect_shift, get_shift_window, get_next_shift_window, get_previous_shift_window,
 )
 from app.services.xlsx_parser import (
-    safe_col, filter_snow_by_shift, filter_spc_by_shift,
+    safe_col, filter_snow_by_recent, filter_spc_by_shift,
     filter_spc_longrunners, filter_spc_by_last_changed, get_flagged_ids,
+    get_excluded_ids,
 )
 
 
@@ -26,18 +27,20 @@ def build_shift_message(store) -> tuple:
     next_label,  next_start,  next_end  = get_next_shift_window(shift_name)
     prev_label,  prev_start,  prev_end  = get_previous_shift_window(shift_name)
 
-    ar_f = filter_snow_by_shift(ar, safe_col(ah, "Updated"), shift_start, shift_end,
-                                 safe_col(ah, "Number"), get_flagged_ids(ho, "alerts"))
-    cr_f = filter_snow_by_shift(cr, safe_col(ch, "Updated"), shift_start, shift_end,
-                                 safe_col(ch, "Number"), get_flagged_ids(ho, "cases"))
-    ir_f = filter_snow_by_shift(ir, safe_col(ih, "Updated"), shift_start, shift_end,
-                                 safe_col(ih, "Number"), get_flagged_ids(ho, "inc"))
+    ar_f = filter_snow_by_recent(ar, safe_col(ah, "Updated"), 16,
+                                 safe_col(ah, "Number"), excluded=get_excluded_ids(ho, "alerts-active"))
+    cr_f = filter_snow_by_recent(cr, safe_col(ch, "Updated"), 16,
+                                 safe_col(ch, "Number"), excluded=get_excluded_ids(ho, "cases-active"))
+    ir_f = filter_snow_by_recent(ir, safe_col(ih, "Updated"), 16,
+                                 safe_col(ih, "Number"), excluded=get_excluded_ids(ho, "inc-active"))
 
     s_subj = safe_col(sh, "Subject")
     s_link = safe_col(sh, "Ticket ID")
     s_lc   = safe_col(sh, "Last Changed At")
     lr_f   = get_flagged_ids(ho, "spc-tbc")
 
+    sr_prev = filter_spc_by_shift(sr_all, s_subj, prev_start, prev_end,
+                                   s_link, get_flagged_ids(ho, "spc-prev"))
     sr_cur = filter_spc_by_shift(sr_all, s_subj, shift_start, shift_end,
                                   s_link, get_flagged_ids(ho, "spc-current"))
     sr_nxt = filter_spc_by_shift(sr_all, s_subj, next_start, next_end,
@@ -47,7 +50,7 @@ def build_shift_message(store) -> tuple:
     sr_upd = filter_spc_by_last_changed(sr_all, s_lc, prev_start, prev_end,
                                          s_link, set(), exclude_ids=sched)
 
-    total_spc = len(sr_cur) + len(sr_nxt) + len(sr_lr) + len(sr_upd)
+    total_spc = len(sr_prev) + len(sr_cur) + len(sr_lr)
 
     message = (
         f"Shift Dashboard ready — {shift_label} | "
@@ -61,6 +64,7 @@ def build_shift_message(store) -> tuple:
         "snow_cases":      str(len(cr_f)),
         "snow_incs":       str(len(ir_f)),
         "spc_total":       str(total_spc),
+        "spc_prev":        str(len(sr_prev)),
         "spc_current":     str(len(sr_cur)),
         "spc_next":        str(len(sr_nxt)),
         "spc_longrunners": str(len(sr_lr)),
