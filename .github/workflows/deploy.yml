@@ -3,6 +3,7 @@ name: Deploy to SAP BTP Cloud Foundry
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   deploy:
